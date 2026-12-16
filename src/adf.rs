@@ -467,7 +467,8 @@ fn push(stack: &mut [Value], node: Value) {
         .push(node);
 }
 fn restore(v: &mut Value, protected: &[Value]) -> Result<()> {
-    if let Some(children) = v["content"].as_array_mut() {
+    // Leaf nodes such as hardBreak must omit content. Mutable indexing inserts null.
+    if let Some(children) = v.get_mut("content").and_then(Value::as_array_mut) {
         // Merge adjacent unmarked text runs before expanding token references.
         let mut merged: Vec<Value> = Vec::new();
         for child in children.drain(..) {
@@ -556,6 +557,31 @@ mod tests {
                     .is_err()
             );
         }
+    }
+    #[test]
+    fn first_description_uses_valid_adf_line_breaks() {
+        let doc = Document::from_adf(&Value::Null);
+        let saved = doc
+            .to_adf(
+                "Access notice\nHello team,\n\nVisit https://example.com/settings  \nUpdate your settings.",
+            )
+            .unwrap();
+
+        assert_eq!(
+            saved,
+            json!({"type":"doc","version":1,"content":[
+                {"type":"paragraph","content":[
+                    {"type":"text","text":"Access notice"},
+                    {"type":"hardBreak"},
+                    {"type":"text","text":"Hello team,"}
+                ]},
+                {"type":"paragraph","content":[
+                    {"type":"text","text":"Visit https://example.com/settings"},
+                    {"type":"hardBreak"},
+                    {"type":"text","text":"Update your settings."}
+                ]}
+            ]})
+        );
     }
     #[test]
     fn entered_lines_survive_save_and_reopen() {
